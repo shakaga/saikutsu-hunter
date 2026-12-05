@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>採掘ハンター</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; }
+  body {
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;
+    background:#14100c; color:#f5efe2; overflow:hidden;
+    user-select:none; -webkit-user-select:none; touch-action:manipulation;
+  }
+  #app { max-width:480px; margin:0 auto; height:100dvh; display:flex; flex-direction:column; position:relative; }
+  header {
+    display:flex; justify-content:space-between; align-items:center;
+    padding:10px 14px; background:#1e1811; border-bottom:2px solid #3a2d1c; z-index:5;
+  }
+  #fieldName { font-size:20px; font-weight:800; letter-spacing:.08em; }
+  #totalG { font-size:14px; color:#f2b83c; font-weight:700; }
+  /* E: 進捗帯（天空のみ） */
+  #progressBand { background:#241b2e; padding:6px 14px 8px; font-size:12px; color:#d9c8ff; }
+  #progressBand .bar { height:8px; background:#120d1a; border-radius:4px; overflow:hidden; margin-top:4px; position:relative; }
+  #progressBand .fill { height:100%; background:linear-gradient(90deg,#8a6fe8,#d9c8ff); width:0%; transition:width .3s; }
+  #progressBand .mile { color:#fff; font-weight:700; }
+  .hidden { display:none !important; }
+  /* 掘る画面 */
+  #digView { flex:1; display:flex; flex-direction:column; }
+  #scene { position:relative; flex:1; overflow:hidden; background:#000; }
+  #bg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  #scene.feverScene { box-shadow:inset 0 0 80px rgba(232,50,58,.55); }
+  #hunterWrap {
+    position:absolute; left:50%; bottom:2%; width:62%; max-width:340px;
+    transform:translateX(-50%); transform-origin:50% 92%;
+    transition:transform .13s ease-in; pointer-events:none; z-index:3;
+  }
+  #hunterWrap.swing { transform:translateX(-50%) rotate(14deg) translateY(14px); transition:transform .12s ease-in; }
+  #hunter { width:100%; display:block; filter:drop-shadow(0 6px 10px rgba(0,0,0,.5)); }
+  #crackSvg { position:absolute; left:0; bottom:0; width:100%; height:46%; z-index:2; pointer-events:none; }
+  #flash { position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:4; }
+  #shock {
+    position:absolute; left:41%; bottom:6%; width:30px; height:30px; margin-left:-15px;
+    border:4px solid rgba(255,255,255,.85); border-radius:50%; opacity:0; pointer-events:none; z-index:4;
+  }
+  #shock.go { animation:shockA .45s ease-out; }
+  @keyframes shockA { 0%{opacity:.9; transform:scale(.4);} 100%{opacity:0; transform:scale(7);} }
+  /* ゲージ */
+  #gauge { position:absolute; right:10px; top:50%; transform:translateY(-50%); z-index:5; text-align:center; }
+  #gaugeTrack {
+    position:relative; width:34px; height:46vh; max-height:430px; margin:0 auto;
+    border:2px solid rgba(255,255,255,.75); border-radius:8px; overflow:hidden;
+    box-shadow:0 2px 10px rgba(0,0,0,.55);
+  }
+  #needle {
+    position:absolute; left:0; top:0; width:100%; height:4px; margin-top:-2px;
+    background:#fff; box-shadow:0 0 6px #fff,0 0 2px #fff; z-index:2;
+  }
+  #gaugeLabel { font-size:10px; margin-top:4px; color:#fff; text-shadow:0 1px 3px #000; line-height:1.3; }
+  /* 結果ポップ */
+  #pop {
+    position:absolute; left:50%; bottom:34%; transform:translateX(-50%) scale(.6);
+    text-align:center; opacity:0; z-index:6; pointer-events:none; width:70%;
+  }
+  #pop.show { animation:popA .38s cubic-bezier(.2,2.2,.4,1) forwards; }
+  @keyframes popA { to { opacity:1; transform:translateX(-50%) scale(1); } }
+  #pop img { width:92px; height:92px; object-fit:contain; filter:drop-shadow(0 4px 8px rgba(0,0,0,.6)); }
+  #pop .pname { font-size:19px; font-weight:800; text-shadow:0 2px 4px #000,0 0 12px rgba(0,0,0,.7); }
+  #pop .pgain { font-size:22px; font-weight:900; color:#ffd94d; text-shadow:0 2px 4px #000; }
+  #pop.jackpot .pname { color:#fff; text-shadow:0 0 14px #ffb3ff,0 2px 4px #000; }
+  /* カットイン */
+  #cutin { position:absolute; inset:0; z-index:8; display:none; align-items:center; justify-content:center; pointer-events:none; }
+  #cutin.show { display:flex; }
+  #cutinBand {
+    width:100%; padding:12px 0; text-align:center; font-weight:900; font-size:26px;
+    display:flex; align-items:center; justify-content:center; gap:10px;
+    box-shadow:0 4px 24px rgba(0,0,0,.5);
+  }
+  #cutinBand.t1 { background:linear-gradient(90deg,transparent,#fdfaf1 18%,#fdfaf1 82%,transparent); color:#7a5a12; }
+  #cutinBand.t2 { background:linear-gradient(90deg,transparent,#e8323a 18%,#e8323a 82%,transparent); color:#fff; }
+  #cutinBand.t3 { background:linear-gradient(90deg,transparent,#f2b83c 18%,#ffe89a 50%,#f2b83c 82%,transparent); color:#5a3c00; }
+  #cutinBand.t4 { background:linear-gradient(90deg,#ff5f6d,#ffc371,#fff98a,#8aff80,#6dc8ff,#c88aff,#ff5f6d); color:#2a1030; }
+  /* バナー類 */
+  .bigBanner {
+    position:absolute; left:50%; top:26%; transform:translateX(-50%);
+    font-size:34px; font-weight:900; letter-spacing:.06em; white-space:nowrap;
+    text-shadow:0 3px 0 rgba(0,0,0,.35),0 6px 18px rgba(0,0,0,.6); z-index:9; display:none; pointer-events:none;
+  }
+  #breakBanner { color:#ffd2d2; }
+  #feverBanner { color:#ffdf4d; top:20%; }
+  #feverBadge {
+    position:absolute; left:10px; top:10px; z-index:6; background:rgba(160,10,20,.85);
+    border:2px solid #ffdf4d; color:#fff; font-weight:900; font-size:15px;
+    padding:5px 10px; border-radius:999px; display:none;
+  }
+  /* ステータス＆ボタン */
+  #statusBar {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:8px 14px; background:#1e1811; font-size:14px;
+  }
+  #pickIcons { display:flex; gap:5px; align-items:center; }
+  .pickIcon { width:26px; height:26px; display:inline-block; }
+  .pickIcon.spent { opacity:.22; filter:grayscale(1); }
+  #sessG { color:#ffd94d; font-weight:800; }
+  #comboTxt { color:#ff9a5c; font-weight:700; font-size:12px; min-width:64px; text-align:right; }
+  #btnRow { display:flex; gap:10px; padding:10px 14px 16px; background:#1e1811; }
+  #digBtn {
+    flex:1; font-size:24px; font-weight:900; letter-spacing:.2em; padding:16px 0;
+    background:linear-gradient(180deg,#e8a33d,#c47b1e); color:#fff; border:none; border-radius:14px;
+    box-shadow:0 5px 0 #7a4a0d,0 8px 16px rgba(0,0,0,.5); cursor:pointer; touch-action:none;
+  }
+  #digBtn:active { transform:translateY(3px); box-shadow:0 2px 0 #7a4a0d; }
+  #digBtn.feverBtn { background:linear-gradient(180deg,#ff5a4d,#c81e28); box-shadow:0 5px 0 #6d0d14,0 8px 16px rgba(0,0,0,.5); }
+  .subBtn {
+    font-size:15px; font-weight:700; padding:0 18px; border-radius:14px; cursor:pointer;
+    background:#33291b; color:#f5efe2; border:2px solid #57462a;
+  }
+  /* リザルト／記録 */
+  .pageView { flex:1; overflow-y:auto; padding:18px 16px 30px; background:#1a140d; }
+  .pageView h2 { font-size:22px; margin-bottom:12px; letter-spacing:.06em; }
+  #unlockBanner {
+    background:linear-gradient(90deg,#8a6fe8,#d9c8ff); color:#241536; font-weight:900;
+    text-align:center; padding:12px; border-radius:12px; font-size:19px; margin-bottom:14px;
+    animation:popA .4s ease-out;
+  }
+  table.detail { width:100%; border-collapse:collapse; font-size:15px; }
+  table.detail td { padding:6px 2px; border-bottom:1px solid #33291b; }
+  table.detail td.r { text-align:right; font-variant-numeric:tabular-nums; }
+  #resultTotal { font-size:26px; font-weight:900; color:#ffd94d; text-align:right; margin:14px 0; }
+  .wideBtn {
+    display:block; width:100%; font-size:19px; font-weight:900; padding:14px 0; margin-top:12px;
+    background:linear-gradient(180deg,#e8a33d,#c47b1e); color:#fff; border:none; border-radius:12px; cursor:pointer;
+  }
+  .ghostBtn {
+    display:block; width:100%; font-size:15px; font-weight:700; padding:11px 0; margin-top:10px;
+    background:transparent; color:#cbbfa5; border:2px solid #57462a; border-radius:12px; cursor:pointer;
+  }
+  #regBox { background:#241b2e; border:2px solid #8a6fe8; border-radius:12px; padding:14px; margin-top:8px; }
+  #regBox input {
+    width:100%; font-size:17px; padding:9px; border-radius:8px; border:1px solid #57462a;
+    background:#120d1a; color:#fff; margin:8px 0;
+  }
+  .kv { display:flex; justify-content:space-between; padding:7px 0; border-bottom:1px solid #33291b; font-size:15px; }
+  .kv b { color:#ffd94d; }
+  #rankList { margin-top:6px; }
+  .rankRow { display:flex; align-items:center; gap:8px; padding:7px 0; border-bottom:1px solid #33291b; font-size:15px; }
+  .rankRow .no { width:30px; color:#cbbfa5; font-weight:800; }
+  .rankRow .nm { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rankRow .sc { font-weight:900; color:#ffd94d; font-variant-numeric:tabular-nums; }
+  .jkMark { background:linear-gradient(90deg,#ff5f6d,#ffc371,#8aff80,#6dc8ff,#c88aff); color:#2a1030;
+    font-size:11px; font-weight:900; border-radius:999px; padding:2px 7px; white-space:nowrap; }
+  #resetBtn { margin-top:34px; font-size:12px; color:#8a7a5c; background:none; border:none; cursor:pointer; text-decoration:underline; }
+  .note { font-size:12px; color:#a08c66; margin-top:8px; line-height:1.5; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <span id="fieldName">沼地</span>
+    <span id="totalG">通算 0 G</span>
+  </header>
+  <div id="progressBand" class="hidden">
+    <span id="progressTxt"></span>
+    <div class="bar"><div class="fill" id="progressFill"></div></div>
+  </div>
+
+  <main id="digView">
+    <div id="scene">
+      <img id="bg" alt="">
+      <svg id="crackSvg" viewBox="0 0 100 46" preserveAspectRatio="none"></svg>
+      <div id="hunterWrap"><img id="hunter" alt=""></div>
+      <div id="flash"></div>
+      <div id="shock"></div>
+      <div id="gauge">
+        <div id="gaugeTrack"><div id="needle"></div></div>
+        <div id="gaugeLabel">超クリティカル<br>クリティカル</div>
+      </div>
+      <div id="pop"><img id="popImg" alt=""><div class="pname" id="popName"></div><div class="pgain" id="popGain"></div></div>
+      <div id="cutin"><div id="cutinBand"></div></div>
+      <div class="bigBanner" id="breakBanner">ピッケルがっ！</div>
+      <div class="bigBanner" id="feverBanner">フィーバー！</div>
+      <div id="feverBadge">フィーバー あと<span id="feverLeft">15</span>回</div>
+    </div>
+    <div id="statusBar">
+      <span id="pickIcons"></span>
+      <span id="sessG">0 G</span>
+      <span id="comboTxt"></span>
+    </div>
+    <div id="btnRow">
+      <button id="digBtn">掘る</button>
+      <button class="subBtn" id="toRecords">記録</button>
+    </div>
+  </main>
+
+  <section id="resultView" class="pageView hidden">
+    <h2>精算</h2>
+    <div id="unlockBanner" class="hidden">新しい大地が開けた！</div>
+    <table class="detail"><tbody id="resultBody"></tbody></table>
+    <div id="resultTotal"></div>
+    <div id="regBox" class="hidden">
+      <div style="font-weight:800;">世界樹スコアを月次ランキングへ</div>
+      <input id="regName" maxlength="12" placeholder="名前">
+      <button class="wideBtn" id="regBtn">ランキングに記録する</button>
+      <button class="ghostBtn" id="regSkipBtn">記録しない</button>
+    </div>
+    <button class="wideBtn" id="nextBtn">次へ</button>
+  </section>
+
+  <section id="recordsView" class="pageView hidden">
+    <h2>記録</h2>
+    <div class="kv"><span>通算</span><b id="recTotal"></b></div>
+    <div class="kv"><span>現在のフィールド</span><b id="recField"></b></div>
+    <div class="kv"><span>ピッケル</span><b id="recPick"></b></div>
+    <div class="kv" id="recNextRow"><span>次のステージまで</span><b id="recNext"></b></div>
+    <h2 style="margin-top:22px;font-size:18px;">集めたもの</h2>
+    <div id="recCounts"></div>
+    <div id="rankSection" class="hidden">
+      <h2 style="margin-top:22px;font-size:18px;">今月の世界樹ランキング</h2>
+      <div id="rankList"></div>
+      <div class="kv" style="margin-top:10px;"><span>先月のベスト</span><b id="recPrevBest"></b></div>
+    </div>
+    <button class="wideBtn" id="backBtn">掘る画面へもどる</button>
+    <div style="text-align:center;"><button id="resetBtn">データ初期化</button></div>
+  </section>
+</div>
+
+<script>
+"use strict";
+/* ===== 最終仕様（STATUS.md / sim_economy.py 準拠） ===== */
+const MISS_EDGE = 0.46, BIG_FRAC = 0.34, FEVER_DIGS = 15, JACKPOT_P = 0.002;
+const GAUGE_PERIOD = 1500; // 針の往復周期ms（片道750ms）
+const A2 = "assets/art2d/", BG = "assets/bg-fix/", RG = "assets/regen4/";
+const ITEMS = [
+  {name:"鉄鉱石", price:10,      img:A2+"media-generation-ore-iron-0-43513b6f-5d2c-4bb0-963d-945495789e49.webp"},
+  {name:"黒鉄鉱", price:100,     img:A2+"media-generation-ore-black-0-d24cbb42-c566-4232-9d32-dc732df9cb9a.webp"},
+  {name:"氷結鉱", price:500,     img:A2+"media-generation-ore-ice-0-90dd718c-3da5-4a0e-a048-d314b0c0eb7d.webp"},
+  {name:"蒼玉鉱", price:1000,    img:A2+"media-generation-ore-azure-0-068c3906-138c-4305-8a29-71aa8cbb4a5d.webp"},
+  {name:"星屑鉱", price:2000,    img:A2+"media-generation-ore-star-0-c17dd6bf-f8ab-47ad-9cda-2a473d70ab17.webp"},
+  {name:"世界樹の実", price:5000, img:A2+"media-generation-ore-fruit-0-52e9b0c3-d17c-4e7d-99a8-49e81a622daf.webp"},
+  {name:"眠れる原石", price:2000, img:A2+"media-generation-genshi-red-0-d6f9db3c-62d2-44fd-bc5e-86a7492e988c.webp"},
+  {name:"太古の原石", price:5000, img:A2+"media-generation-genshi-gold-0-19661b31-639f-4987-9afe-4aab7716ad2c.webp"},
+  {name:"超太古の原石", price:150000, img:A2+"media-generation-genshi-gold-0-19661b31-639f-4987-9afe-4aab7716ad2c.webp"}
+];
+const RUSTED = 6, WEATHERED = 7, JACKPOT = 8;
+const FIELDS = [
+  {name:"沼地",   half:0.10, dur:13.3, wearMul:1.00, feverMul:2.5, pity:14, thin:0.25, gate:0,      pick:"ボロピッケル",     pickColor:"#a06a3a", bg:BG+"media-generation-field-bg-swamp-flat-0-a8e007c6-c51c-4343-ba6c-5eed4e6d1cda.webp"},
+  {name:"雪山",   half:0.11, dur:15.3, wearMul:1.12, feverMul:3.3, pity:15, thin:0.20, gate:20000,  pick:"普通のピッケル",   pickColor:"#9aa3ab", bg:BG+"media-generation-field-bg-snow-flat-0-416c4584-95c5-4a3d-928f-17e7866c340d.webp"},
+  {name:"火山",   half:0.12, dur:16.0, wearMul:1.24, feverMul:3.8, pity:16, thin:0.10, gate:100000, pick:"丈夫なピッケル",   pickColor:"#d7dee6", bg:BG+"media-generation-field-bg-volcano-flat-0-b491f31e-0399-4173-b978-06631e501b8f.webp"},
+  {name:"天空",   half:0.13, dur:16.7, wearMul:1.36, feverMul:4.1, pity:17, thin:0.10, gate:250000, pick:"ゴールドピッケル", pickColor:"#f2b83c", bg:BG+"media-generation-field-bg-sky-flat-0-3d362c33-9381-4548-9281-ba650732dbae.webp"},
+  {name:"世界樹", half:0.14, dur:17.3, wearMul:1.48, feverMul:4.7, pity:18, thin:0.10, gate:650000, pick:"名工のピッケル",   pickColor:"#c5a8e8", bg:BG+"media-generation-field-bg-worldtree-flat-0-87dba973-02f6-4ed2-aaac-0aeb1d2f6d08.webp"}
+];
+/* 面の重み（合計で正規化して抽選する） */
+const DROPS = [[85,15,0,0,0,0],[25,45,30,0,0,0],[0,15,30,40,15,0],[0,0,10,30,45,0],[0,0,0,45,35,20]];
+const BIGDROPS = [[55,45,0,0,0,0],[15,40,45,0,0,0],[0,5,25,45,25,0],[0,0,5,25,45,0],[0,0,0,25,40,35]];
+const HUNTER_NORMAL = RG+"keyed4-hunter-windup.png";
+const HUNTER_FEVER  = RG+"keyed4-hunter-fever.png";
+
+function feverChance(zone, step, mul){
+  let base, inc, cap;
+  if (zone==="big"){ base=0.02; inc=0.007; cap=0.05; }
+  else if (zone==="bull"){ base=0.008; inc=0.004; cap=0.035; }
+  else { base=0.0025; inc=0.0015; cap=0.012; }
+  return Math.min(mul*(base+step*inc), cap*Math.sqrt(mul));
+}
+function drawOre(weights){
+  let sum=0; for (const w of weights) sum+=w;
+  let r=Math.random()*sum;
+  for (let i=0;i<weights.length;i++){ r-=weights[i]; if (r<=0) return i; }
+  return weights.length-1;
+}
+function fieldOf(total){ let i=0; for (let k=0;k<5;k++) if (total>=FIELDS[k].gate) i=k; return i; }
+function fmt(n){ return n.toLocaleString("ja-JP"); }
+function monthStr(d){ d=d||new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); }
+
+/* ===== 保存 ===== */
+const SAVE_KEY = "saikutsu-hunter-standalone-v1";
+let save;
+function loadSave(){
+  try { save = JSON.parse(localStorage.getItem(SAVE_KEY)) || null; } catch(e){ save=null; }
+  if (!save || !Array.isArray(save.counts)) save = { total:0, counts:[0,0,0,0,0,0,0,0,0], records:[], playerName:"" };
+}
+function store(){ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }
+
+/* ===== 音（Web Audio合成・オリジナル） ===== */
+let AC=null;
+function audio(){ if (!AC){ try { AC=new (window.AudioContext||window.webkitAudioContext)(); } catch(e){} } if (AC&&AC.state==="suspended") AC.resume(); return AC; }
+function tone(freq, t0, dur, type, gain, slideTo){
+  const ac=audio(); if (!ac) return;
+  const o=ac.createOscillator(), g=ac.createGain();
+  o.type=type||"sine"; o.frequency.setValueAtTime(freq, ac.currentTime+t0);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, ac.currentTime+t0+dur);
+  g.gain.setValueAtTime(0, ac.currentTime+t0);
+  g.gain.linearRampToValueAtTime(gain, ac.currentTime+t0+0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime+t0+dur);
+  o.connect(g); g.connect(ac.destination); o.start(ac.currentTime+t0); o.stop(ac.currentTime+t0+dur+0.05);
+}
+function noiseBurst(t0, dur, gain){
+  const ac=audio(); if (!ac) return;
+  const len=Math.floor(ac.sampleRate*dur), buf=ac.createBuffer(1,len,ac.sampleRate), d=buf.getChannelData(0);
+  for (let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len);
+  const src=ac.createBufferSource(); src.buffer=buf;
+  const f=ac.createBiquadFilter(); f.type="highpass"; f.frequency.value=1800;
+  const g=ac.createGain(); g.gain.value=gain;
+  src.connect(f); f.connect(g); g.connect(ac.destination); src.start(ac.currentTime+t0);
+}
+function sndDig(){ noiseBurst(0,0.06,0.20); tone(196,0,0.07,"triangle",0.10); }
+function sndGet(big){
+  tone(440,0,0.10,"sine",0.10); tone(554,0.05,0.10,"sine",0.10); tone(659,0.10,0.16,"sine",0.11);
+  if (big) tone(880,0.16,0.22,"sine",0.10);
+}
+function sndCutin(){ tone(220,0,0.28,"sawtooth",0.06,880); tone(440,0.05,0.24,"triangle",0.08,1320); }
+
+/* ===== 針（Web Animations駆動／判定は最後に提示されたフレームのサンプル） ===== */
+const $ = id => document.getElementById(id);
+const needleEl=$("needle"), trackEl=$("gaugeTrack");
+let needleAnim=null, lastSample={pos:0.5, down:true};
+function needlePosFromTime(){
+  if (!needleAnim || needleAnim.currentTime==null) return 0.5;
+  const t = needleAnim.currentTime % GAUGE_PERIOD;
+  return t<=GAUGE_PERIOD/2 ? t/(GAUGE_PERIOD/2) : 2 - t/(GAUGE_PERIOD/2);
+}
+let sampleLoopStarted=false;
+function setupNeedle(){
+  const H = trackEl.clientHeight;
+  if (needleAnim) needleAnim.cancel();
+  needleAnim = needleEl.animate(
+    [{transform:"translateY(0px)"},{transform:"translateY("+(H-2)+"px)"}],
+    {duration:GAUGE_PERIOD/2, iterations:Infinity, direction:"alternate", easing:"linear"});
+  if (!sampleLoopStarted){
+    sampleLoopStarted=true;
+    (function loop(){
+      if (needleAnim){
+        const t = needleAnim.currentTime==null?0:(needleAnim.currentTime % GAUGE_PERIOD);
+        lastSample = { pos: needlePosFromTime(), down: t<=GAUGE_PERIOD/2 };
+      }
+      requestAnimationFrame(loop);
+    })();
+  }
+}
+/* 判定サンプル位置へ同タスクで同期的にピン留めする。
+   旧実装は pause() ＋インラインstyle設定のみで、停止中も WAAPI アニメーションが
+   transform を握り続け（インラインstyleは無効）、表示上の停止はコンポジタが
+   pause を処理するタイミング任せだったため、タップ後に針が進んで見えた。
+   ここでは currentTime を判定サンプルの時刻に合わせ、アニメーションを
+   cancel してインラインstyleだけで確定させ、強制リフローで同タスク内に反映する。 */
+function pinNeedle(pos){
+  if (!needleAnim) return;
+  const t = lastSample.down ? pos*(GAUGE_PERIOD/2) : GAUGE_PERIOD - pos*(GAUGE_PERIOD/2);
+  needleAnim.pause();
+  try { needleAnim.currentTime = t; } catch(e){}
+  try { needleAnim.commitStyles(); } catch(e){}
+  needleAnim.cancel();
+  needleAnim = null;
+  needleEl.style.transform = "translateY("+(pos*(trackEl.clientHeight-2))+"px)";
+  void needleEl.offsetHeight; // 同タスク内でスタイルを確定させる
+}
+function resumeNeedle(){
+  const pos=lastSample.pos, down=lastSample.down;
+  needleEl.style.transform="";
+  setupNeedle();
+  if (needleAnim) needleAnim.currentTime = down ? pos*(GAUGE_PERIOD/2) : GAUGE_PERIOD - pos*(GAUGE_PERIOD/2);
+}
+function gaugeGradient(f, fever){
+  if (fever) { trackEl.style.background="linear-gradient(180deg,#e8323a,#b01018)"; return; }
+  const c=50, bh=f.half*BIG_FRAC*100, uh=f.half*100;
+  const edge=(0.5-MISS_EDGE)*100; // 4
+  trackEl.style.background =
+    "linear-gradient(180deg,"+
+    "#26221e 0%,"+"#26221e "+edge+"%,"+
+    "#7a6a55 "+edge+"%,"+"#7a6a55 "+(c-uh)+"%,"+
+    "#f2b83c "+(c-uh)+"%,"+"#f2b83c "+(c-bh)+"%,"+
+    "#e8323a "+(c-bh)+"%,"+"#e8323a "+(c+bh)+"%,"+
+    "#f2b83c "+(c+bh)+"%,"+"#f2b83c "+(c+uh)+"%,"+
+    "#7a6a55 "+(c+uh)+"%,"+"#7a6a55 "+(100-edge)+"%,"+
+    "#26221e "+(100-edge)+"%,"+"#26221e 100%)";
+}
+
+/* ===== セッション状態 ===== */
+let sess=null, busy=false, holding=false, holdTimer=null;
+function newSession(){
+  const fi = fieldOf(save.total);
+  const f = FIELDS[fi];
+  sess = {
+    field: fi, picksLeft: 3, wear: 0,
+    wearLimit: f.dur*(0.7+Math.random()*0.6),
+    counts:[0,0,0,0,0,0,0,0,0], G:0, bonusG:0, digs:0,
+    feverLeft: 0, sinceTaiko: 0, combo: 0, jackpots: 0, over:false
+  };
+  renderScene();
+}
+function pickIconSVG(color){
+  return '<svg class="pickIcon" viewBox="0 0 24 24"><path d="M3 5 Q12 -2 21 5 Q12 1 3 5Z" fill="'+color+'"/>' +
+    '<rect x="11" y="4" width="2.4" height="13" rx="1" fill="#7a5230" transform="rotate(18 12 10)"/></svg>';
+}
+function renderScene(){
+  const f = FIELDS[sess.field];
+  $("fieldName").textContent = f.name;
+  $("totalG").textContent = "通算 "+fmt(save.total)+" G";
+  $("bg").src = f.bg;
+  $("hunter").src = sess.feverLeft>0 ? HUNTER_FEVER : HUNTER_NORMAL;
+  $("scene").classList.toggle("feverScene", sess.feverLeft>0);
+  gaugeGradient(f, sess.feverLeft>0);
+  let icons="";
+  for (let i=0;i<3;i++) icons += '<span class="'+(i<sess.picksLeft?"":"spent")+'">'+pickIconSVG(f.pickColor)+"</span>";
+  $("pickIcons").innerHTML = icons;
+  $("sessG").textContent = fmt(sess.G)+" G";
+  $("comboTxt").textContent = sess.combo>=2 ? sess.combo+" コンボ" : "";
+  $("feverBadge").style.display = sess.feverLeft>0 ? "block":"none";
+  $("feverLeft").textContent = sess.feverLeft;
+  $("digBtn").classList.toggle("feverBtn", sess.feverLeft>0);
+  updateProgressBand();
+}
+function updateProgressBand(){
+  const band=$("progressBand");
+  if (!sess || sess.field!==3){ band.classList.add("hidden"); return; }
+  band.classList.remove("hidden");
+  const cur = save.total + sess.G, span = FIELDS[4].gate - FIELDS[3].gate;
+  const pct = Math.max(0, Math.min(100, Math.floor((cur-FIELDS[3].gate)/span*100)));
+  const rest = Math.max(0, FIELDS[4].gate - cur);
+  let mile = "道のりはまだ序盤";
+  if (pct>=75) mile = "3/4を超えた！"; else if (pct>=50) mile = "半分を超えた！"; else if (pct>=25) mile = "1/4を超えた！";
+  $("progressTxt").innerHTML = '<span class="mile">'+mile+'</span>　'+pct+'%　あと '+fmt(rest)+'G';
+  $("progressFill").style.width = pct+"%";
+}
+
+/* ===== 演出 ===== */
+function showPop(kind, gain, label){
+  const pop=$("pop");
+  if (kind>=0){
+    $("popImg").src = ITEMS[kind].img; $("popImg").style.display="";
+    $("popName").textContent = ITEMS[kind].name;
+    $("popGain").textContent = "+"+fmt(gain)+" G";
+  } else {
+    $("popImg").style.display="none";
+    $("popName").textContent = label||"";
+    $("popGain").textContent = "";
+  }
+  pop.classList.toggle("jackpot", kind===JACKPOT);
+  pop.classList.remove("show"); void pop.offsetWidth; pop.classList.add("show");
+  clearTimeout(showPop._t); showPop._t=setTimeout(()=>pop.classList.remove("show"), 780);
+}
+function crackFX(tier){
+  const svg=$("crackSvg"); const cx=41, cy=40;
+  let lines="", n = tier===1?3 : tier===2?5 : tier===3?7 : 10;
+  const reach = tier===1?14 : tier===2?22 : tier===3?32 : 44;
+  for (let i=0;i<n;i++){
+    const ang = Math.PI*(0.08+0.84*(i/(n-1||1))) + (Math.random()*0.08-0.04);
+    const len = reach*(0.55+Math.random()*0.5);
+    const x2 = cx + Math.cos(ang)*len, y2 = cy - Math.abs(Math.sin(ang))*len*0.28 + len*0.16;
+    const mx = cx + Math.cos(ang)*len*0.5 + (Math.random()*4-2), my = cy + (y2-cy)*0.5;
+    lines += '<polyline points="'+cx+','+cy+' '+mx+','+my+' '+x2+','+y2+'" fill="none" stroke="'+
+      (tier>=3?"#ffe89a":"#d8cfc0")+'" stroke-width="'+(tier>=3?1.5:1)+'" opacity="0.95"/>';
+  }
+  lines += '<ellipse cx="'+cx+'" cy="'+cy+'" rx="'+(2+tier*1.6)+'" ry="'+(1+tier*0.7)+'" fill="#fff3c8" opacity="0.9"/>';
+  svg.innerHTML = lines;
+  svg.style.opacity=1;
+  clearTimeout(crackFX._t); crackFX._t=setTimeout(()=>{ svg.style.opacity=0; }, 420);
+  const fl=$("flash"); fl.style.transition="none"; fl.style.opacity = tier===1?0.10 : tier===2?0.18 : tier===3?0.28 : 0.42;
+  requestAnimationFrame(()=>{ fl.style.transition="opacity .35s"; fl.style.opacity=0; });
+  const sh=$("shock"); sh.classList.remove("go"); void sh.offsetWidth; if (tier>=2) sh.classList.add("go");
+}
+function swing(cb){
+  const w=$("hunterWrap");
+  w.classList.add("swing");
+  setTimeout(()=>{ w.classList.remove("swing"); cb&&cb(); }, 150);
+}
+function exclamSVG(n, color){
+  let s="";
+  for (let i=0;i<n;i++) s+='<svg width="26" height="44" viewBox="0 0 26 44"><rect x="8" y="2" width="10" height="26" rx="5" fill="'+color+'"/><circle cx="13" cy="37" r="6" fill="'+color+'"/></svg>';
+  return s;
+}
+function showCutin(tier, cb){
+  const ci=$("cutin"), band=$("cutinBand");
+  band.className=""; band.id="cutinBand"; band.classList.add("t"+tier);
+  if (tier===1) band.innerHTML = exclamSVG(1,"#7a5a12");
+  else if (tier===2) band.innerHTML = exclamSVG(3,"#ffffff");
+  else if (tier===3) band.innerHTML = exclamSVG(1,"#5a3c00")+"<span>大当たり</span>"+exclamSVG(1,"#5a3c00");
+  else band.innerHTML = "<span>超大当たり</span>";
+  ci.classList.add("show"); sndCutin();
+  const delay = tier===1?400 : tier===2?520 : tier===3?650 : 950;
+  setTimeout(()=>{ ci.classList.remove("show"); cb&&cb(); }, delay);
+}
+function showBanner(id, ms){
+  const b=$(id); b.style.display="block"; b.style.opacity=1;
+  setTimeout(()=>{ b.style.transition="opacity .9s"; b.style.opacity=0;
+    setTimeout(()=>{ b.style.display="none"; b.style.transition=""; }, 950); }, ms);
+}
+
+/* ===== 抽選（sim_economy.py の力学を複製） ===== */
+function rollNormalDig(){
+  const f=FIELDS[sess.field];
+  const pos=lastSample.pos, dist=Math.abs(pos-0.5);
+  if (dist>=MISS_EDGE) return {type:"miss"};
+  const zone = dist<=f.half*BIG_FRAC ? "big" : (dist<=f.half ? "bull" : "thin");
+  sess.combo = (zone==="big"||zone==="bull") ? sess.combo+1 : 0;
+  sess.digs++;
+  /* 摩耗と破損（破損した掘りは無収） */
+  sess.wear += (zone==="thin"?3:1)*f.wearMul;
+  if (sess.wear>=sess.wearLimit){
+    sess.sinceTaiko++;
+    return {type:"break", zone:zone};
+  }
+  /* 超太古（世界樹・超クリティカルのみ） */
+  if (sess.field===4 && zone==="big" && Math.random()<JACKPOT_P){
+    sess.sinceTaiko=0;
+    return {type:"item", kind:JACKPOT, zone:zone, gain:ITEMS[JACKPOT].price, feverStart:true};
+  }
+  const step=Math.floor(sess.combo/2);
+  const fc=feverChance(zone==="thin"?"normal":zone, zone==="thin"?0:step, f.feverMul);
+  const r=Math.random();
+  let kind=-1;
+  if (zone==="big"){
+    if (r<fc) kind=WEATHERED; else if (r<fc+0.08) kind=RUSTED; else kind=drawOre(BIGDROPS[sess.field]);
+  } else if (zone==="bull"){
+    if (r<fc) kind=WEATHERED; else if (r<fc+0.06) kind=RUSTED; else kind=drawOre(DROPS[sess.field]);
+  } else {
+    if (r<fc) kind=WEATHERED; else if (r<fc+f.thin) kind=drawOre(DROPS[sess.field]); else kind=-1;
+  }
+  /* 憐れみ天井：次のクリティカル系着弾は太古確定 */
+  if (kind!==WEATHERED && (zone==="big"||zone==="bull") && sess.sinceTaiko>=f.pity) kind=WEATHERED;
+  if (kind===WEATHERED){ sess.sinceTaiko=0; return {type:"item", kind:kind, zone:zone, gain:ITEMS[WEATHERED].price, feverStart:true}; }
+  if (kind===RUSTED){ sess.sinceTaiko++; return {type:"item", kind:kind, zone:zone, gain:ITEMS[RUSTED].price}; }
+  if (kind>=0){ sess.sinceTaiko++; return {type:"item", kind:kind, zone:zone, gain:ITEMS[kind].price}; }
+  sess.sinceTaiko++;
+  return {type:"none", zone:zone};
+}
+function rollFeverDig(){
+  sess.digs++;
+  if (sess.field===4 && Math.random()<JACKPOT_P){
+    sess.feverLeft+=FEVER_DIGS;
+    return {type:"item", kind:JACKPOT, gain:ITEMS[JACKPOT].price, fever:true};
+  }
+  const r=Math.random();
+  if (r<0.02){
+    sess.feverLeft+=FEVER_DIGS;
+    return {type:"item", kind:WEATHERED, gain:ITEMS[WEATHERED].price*2, fever:true, bonus:ITEMS[WEATHERED].price};
+  }
+  if (r<0.02+0.08){
+    sess.feverLeft--;
+    return {type:"item", kind:RUSTED, gain:ITEMS[RUSTED].price*2, fever:true, bonus:ITEMS[RUSTED].price};
+  }
+  const oi=drawOre(BIGDROPS[sess.field]);
+  sess.feverLeft--;
+  return {type:"item", kind:oi, gain:ITEMS[oi].price*2, fever:true, bonus:ITEMS[oi].price};
+}
+function applyOutcome(o){
+  if (o.type==="item"){
+    sess.counts[o.kind]++; sess.G+=o.gain;
+    if (o.bonus) sess.bonusG+=o.bonus;
+    if (o.kind===JACKPOT) sess.jackpots++;
+    if (o.feverStart){ sess.feverLeft=FEVER_DIGS; showBanner("feverBanner", 700); }
+  }
+  renderScene();
+}
+function cutinTierFor(o){
+  if (o.type!=="item") return 0;
+  if (o.kind===JACKPOT) return 4;
+  if (o.kind===WEATHERED) return Math.random()<0.35 ? 3 : 0;
+  if (o.zone==="big" && Math.random()<0.015) return 2;
+  if (o.zone==="bull" && Math.random()<0.003) return 2;
+  if ((o.zone==="big"||o.zone==="bull") && Math.random()<0.01) return 1;
+  return 0;
+}
+function tierOf(o){
+  if (o.fever || o.kind===WEATHERED || o.kind===JACKPOT) return 4;
+  if (o.zone==="big") return 3;
+  if (o.zone==="bull") return 2;
+  return 1;
+}
+
+/* ===== 掘る ===== */
+function doDig(){
+  if (busy || !sess || sess.over) return;
+  audio();
+  if (sess.feverLeft>0){ feverDig(); return; }
+  busy=true;
+  pinNeedle(lastSample.pos);
+  const o=rollNormalDig();
+  sndDig();
+  if (o.type==="miss"){
+    setTimeout(()=>{ showPop(-1,0,"スカッ…"); resumeNeedle(); busy=false; }, 180);
+    return;
+  }
+  if (o.type==="break"){
+    swing(()=>crackFX(2));
+    setTimeout(()=>{
+      sess.picksLeft--;
+      if (sess.picksLeft>0){
+        sess.wear=0; sess.wearLimit=FIELDS[sess.field].dur*(0.7+Math.random()*0.6);
+        renderScene();
+      }
+      showBanner("breakBanner", 500);
+      setTimeout(()=>{ resumeNeedle(); busy=false; if (sess.picksLeft<=0) endSession(); else renderScene(); }, 1380);
+    }, 200);
+    return;
+  }
+  const tier=cutinTierFor(o);
+  const impact=()=>{
+    swing(()=>{
+      crackFX(tierOf(o));
+      if (o.type==="item"){ applyOutcome(o); showPop(o.kind, o.gain); sndGet(o.kind===WEATHERED||o.kind===JACKPOT); }
+      else { showPop(-1,0,"…"); }
+      setTimeout(()=>{ resumeNeedle(); busy=false; renderScene(); }, 330);
+    });
+  };
+  if (tier>0) showCutin(tier, impact); else impact();
+}
+function feverDig(){
+  busy=true;
+  const o=rollFeverDig();
+  sndDig();
+  swing(()=>{
+    crackFX(4);
+    applyOutcome(o);
+    showPop(o.kind, o.gain);
+    sndGet(false);
+    setTimeout(()=>{ busy=false; renderScene(); }, 120);
+  });
+}
+/* 長押し：フィーバー中のみ最速テンポで自動消化 */
+function startHold(){
+  holding=true;
+  if (sess && sess.feverLeft>0 && !holdTimer){
+    holdTimer=setInterval(()=>{ if (!holding || !sess || sess.feverLeft<=0){ stopHold(); return; } if (!busy) feverDig(); }, 200);
+  }
+}
+function stopHold(){ holding=false; if (holdTimer){ clearInterval(holdTimer); holdTimer=null; } }
+
+/* ===== 精算 ===== */
+let pendingResult=null;
+function endSession(){
+  sess.over=true; stopHold();
+  const oldField=fieldOf(save.total);
+  save.total+=sess.G;
+  for (let i=0;i<9;i++) save.counts[i]+=sess.counts[i];
+  store();
+  pendingResult={ G:sess.G, counts:sess.counts.slice(), bonusG:sess.bonusG,
+    field:sess.field, jackpots:sess.jackpots, unlocked: fieldOf(save.total)>oldField };
+  renderScene();
+  showResult();
+}
+function showResult(){
+  const r=pendingResult;
+  $("unlockBanner").classList.toggle("hidden", !r.unlocked);
+  let html="";
+  for (let i=0;i<9;i++){
+    if (r.counts[i]>0) html+="<tr><td>"+ITEMS[i].name+"</td><td class='r'>"+fmt(ITEMS[i].price)+"×"+r.counts[i]+"</td><td class='r'>"+fmt(ITEMS[i].price*r.counts[i])+"G</td></tr>";
+  }
+  if (r.bonusG>0) html+="<tr><td>クリティカル×2ボーナス</td><td></td><td class='r'>"+fmt(r.bonusG)+"G</td></tr>";
+  if (!html) html="<tr><td>何も掘れなかった…</td><td></td><td class='r'>0G</td></tr>";
+  $("resultBody").innerHTML=html;
+  $("resultTotal").textContent="合計 "+fmt(r.G)+" G";
+  const isWT = r.field===4;
+  $("regBox").classList.toggle("hidden", !isWT);
+  $("nextBtn").classList.toggle("hidden", isWT);
+  if (isWT) $("regName").value = save.playerName||"";
+  $("digView").classList.add("hidden");
+  $("recordsView").classList.add("hidden");
+  $("resultView").classList.remove("hidden");
+}
+function leaveResult(){
+  $("resultView").classList.add("hidden");
+  $("digView").classList.remove("hidden");
+  newSession();
+}
+
+/* ===== 記録画面 ===== */
+function showRecords(){
+  $("recTotal").textContent = fmt(save.total)+" G";
+  const fi=fieldOf(save.total), f=FIELDS[fi];
+  $("recField").textContent = f.name;
+  $("recPick").textContent = f.pick;
+  if (fi<4){ $("recNextRow").style.display=""; $("recNext").textContent = "あと "+fmt(FIELDS[fi+1].gate-save.total)+" G"; }
+  else $("recNextRow").style.display="none";
+  let html="";
+  for (let i=0;i<9;i++) if (save.counts[i]>0)
+    html+="<div class='kv'><span>"+ITEMS[i].name+"</span><b>×"+save.counts[i]+"</b></div>";
+  $("recCounts").innerHTML = html || "<div class='note'>まだ何も集まっていない</div>";
+  const unlocked = save.total>=FIELDS[4].gate;
+  $("rankSection").classList.toggle("hidden", !unlocked);
+  if (unlocked){
+    const m=monthStr(), rows=save.records.filter(x=>x.month===m).sort((a,b)=>b.score-a.score).slice(0,20);
+    $("rankList").innerHTML = rows.length ? rows.map((x,i)=>
+      "<div class='rankRow'><span class='no'>"+(i+1)+"</span><span class='nm'>"+escapeHtml(x.name)+"</span>"+
+      (x.jackpot>0 ? "<span class='jkMark'>✦超太古"+(x.jackpot>1?"×"+x.jackpot:"")+"</span>" : "")+
+      "<span class='sc'>"+fmt(x.score)+" G</span></div>").join("")
+      : "<div class='note'>今月の記録はまだない</div>";
+    const pm=monthStr(new Date(new Date().getFullYear(), new Date().getMonth()-1, 1));
+    const prev=save.records.filter(x=>x.month===pm).sort((a,b)=>b.score-a.score)[0];
+    $("recPrevBest").textContent = prev ? fmt(prev.score)+" G" : "―";
+  }
+  $("digView").classList.add("hidden");
+  $("resultView").classList.add("hidden");
+  $("recordsView").classList.remove("hidden");
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+/* ===== イベント ===== */
+$("digBtn").addEventListener("pointerdown", e=>{ e.preventDefault(); doDig(); startHold(); });
+window.addEventListener("pointerup", stopHold);
+window.addEventListener("pointercancel", stopHold);
+$("scene").addEventListener("pointerdown", e=>{ if (e.target.closest("#gauge")) return; doDig(); startHold(); });
+$("toRecords").addEventListener("click", ()=>{ if (!busy) showRecords(); });
+$("backBtn").addEventListener("click", ()=>{ $("recordsView").classList.add("hidden"); $("digView").classList.remove("hidden"); });
+$("nextBtn").addEventListener("click", leaveResult);
+$("regBtn").addEventListener("click", ()=>{
+  const name=($("regName").value||"").trim()||"ななし";
+  save.playerName=name;
+  save.records.push({ month:monthStr(), name:name, score:pendingResult.G, jackpot:pendingResult.jackpots, date:new Date().toISOString().slice(0,10) });
+  store(); leaveResult();
+});
+$("regSkipBtn").addEventListener("click", leaveResult);
+let resetArmed=false, resetTimer=null;
+$("resetBtn").addEventListener("click", ()=>{
+  const b=$("resetBtn");
+  if (!resetArmed){
+    resetArmed=true; b.textContent="本当に初期化する？（もう一度押すと全データ消去）"; b.style.color="#e8323a";
+    resetTimer=setTimeout(()=>{ resetArmed=false; b.textContent="データ初期化"; b.style.color=""; }, 3000);
+    return;
+  }
+  clearTimeout(resetTimer);
+  localStorage.removeItem(SAVE_KEY); loadSave();
+  b.textContent="データ初期化"; b.style.color=""; resetArmed=false;
+  $("recordsView").classList.add("hidden"); $("digView").classList.remove("hidden");
+  newSession();
+});
+window.addEventListener("resize", ()=>{ if (needleAnim){ const ct=needleAnim.currentTime; setupNeedle(); if (needleAnim&&ct!=null) needleAnim.currentTime=ct; } });
+
+/* ===== 起動 ===== */
+loadSave();
+newSession();
+setupNeedle();
+</script>
+</body>
+</html>
